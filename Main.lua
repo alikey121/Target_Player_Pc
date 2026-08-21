@@ -1,6 +1,7 @@
 -- ==============================================================================
--- JsLike Hub - Da Hood Edition (V. Beta Fixes Aplicados 3.3)
--- Correcciones: Retorno de TP Kill a 1.4s y Loop TP un poco más alejado.
+-- JsLike Hub - Da Hood Edition (V. Beta Fixes Aplicados 3.5)
+-- Correcciones: Cámara anclada, ESP nativo, distancias a 5.
+-- Ajustes de tiempo: Ataque 1.0s, TP total 1.1s
 -- ==============================================================================
 
 local Players = game:GetService("Players")
@@ -62,36 +63,51 @@ local ActiveStates = {
     LoopTP = false
 }
 
-local ESPLines = Drawing.new("Line")
-ESPLines.Visible = false
-ESPLines.Color = Color3.fromRGB(255, 10, 10)
-ESPLines.Thickness = 1.5
-ESPLines.Transparency = 1
-
-local ESPBox = Drawing.new("Square")
-ESPBox.Visible = false
-ESPBox.Color = Color3.fromRGB(255, 10, 10)
-ESPBox.Thickness = 1.5
-ESPBox.Transparency = 1
-ESPBox.Filled = false
-
 -- ==============================================================================
--- [ CREACIÓN DE LA INTERFAZ DE USUARIO (GUI) ]
+-- [ CREACIÓN DE LA INTERFAZ DE USUARIO (GUI PRINCIPAL Y ESP) ]
 -- ==============================================================================
 local JsLikeGui = Instance.new("ScreenGui")
 JsLikeGui.Name = "JsLike_DaHood_Premium"
 JsLikeGui.ResetOnSpawn = false
 JsLikeGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
+local ESPGui = Instance.new("ScreenGui")
+ESPGui.Name = "JsLike_ESP_Layer"
+ESPGui.ResetOnSpawn = false
+ESPGui.IgnoreGuiInset = true
+
 if syn and syn.protect_gui then
     syn.protect_gui(JsLikeGui)
+    syn.protect_gui(ESPGui)
     JsLikeGui.Parent = CoreGui
+    ESPGui.Parent = CoreGui
 elseif gethui then
     JsLikeGui.Parent = gethui()
+    ESPGui.Parent = gethui()
 else
     JsLikeGui.Parent = CoreGui
+    ESPGui.Parent = CoreGui
 end
 
+-- ESP NATIVO
+local ESPLineFrame = Instance.new("Frame")
+ESPLineFrame.Parent = ESPGui
+ESPLineFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+ESPLineFrame.BackgroundColor3 = Color3.fromRGB(255, 10, 10)
+ESPLineFrame.BorderSizePixel = 0
+ESPLineFrame.Visible = false
+
+local ESPBoxFrame = Instance.new("Frame")
+ESPBoxFrame.Parent = ESPGui
+ESPBoxFrame.BackgroundTransparency = 1
+ESPBoxFrame.Visible = false
+local ESPBoxStroke = Instance.new("UIStroke")
+ESPBoxStroke.Parent = ESPBoxFrame
+ESPBoxStroke.Color = Color3.fromRGB(255, 10, 10)
+ESPBoxStroke.Thickness = 2
+ESPBoxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+-- [ DISEÑO DEL MENÚ ]
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
 MainFrame.Parent = JsLikeGui
@@ -266,7 +282,7 @@ local function CreateComplexButton(buttonName, layoutOrder, callback)
 end
 
 -- ==============================================================================
--- [ LÓGICA DEL AVATAR (Foto de perfil web de Roblox) ]
+-- [ LÓGICA DEL AVATAR ]
 -- ==============================================================================
 local function UpdateViewportModel(player)
     if player then
@@ -341,8 +357,8 @@ local function DoLineESP()
         FunctionButtons["Line"].Main.TextColor3 = Color3.fromRGB(255, 50, 50)
     else
         FunctionButtons["Line"].Main.TextColor3 = Color3.fromRGB(230, 230, 230)
-        ESPLines.Visible = false
-        ESPBox.Visible = false
+        ESPLineFrame.Visible = false
+        ESPBoxFrame.Visible = false
     end
 end
 
@@ -371,22 +387,24 @@ local function DoTPKill()
     local StartTime = tick()
     local IsAttacking = true
     
-    local tpKillConnection
-    tpKillConnection = RunService.Heartbeat:Connect(function()
-        if tick() - StartTime <= 1.2 then
+    -- Anclaje perfecto de cámara (AimLock milimétrico)
+    local aimLockConnection = RunService.RenderStepped:Connect(function()
+        if IsAttacking and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, TargetPlayer.Character.HumanoidRootPart.Position)
+        end
+    end)
+    
+    local tpKillConnection = RunService.Heartbeat:Connect(function()
+        -- [MODIFICADO] TIEMPO DE TP A 1.1 SEGUNDOS
+        if tick() - StartTime <= 1.1 then
             if TargetPlayer.Character and LocalPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
                 LocalPlayer.Character.HumanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-                -- También lo alejamos un poquito aquí en caso de que active un arma grande (4.5 a 5.0)
-                LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5.0)
-                
-                local targetHead = TargetPlayer.Character:FindFirstChild("Head")
-                if targetHead then
-                    Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, targetHead.Position)
-                end
+                LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5)
             end
         else
             IsAttacking = false
-            tpKillConnection:Disconnect()
+            if aimLockConnection then aimLockConnection:Disconnect() end
+            if tpKillConnection then tpKillConnection:Disconnect() end
         end
     end)
     
@@ -395,7 +413,8 @@ local function DoTPKill()
         local CenterX = Camera.ViewportSize.X / 2
         local CenterY = Camera.ViewportSize.Y / 2
         
-        for i = 1, 5 do
+        -- [MODIFICADO] TIEMPO DE ATAQUE A 1.0 SEGUNDOS
+        while tick() - StartTime < 1.0 do
             if not IsAttacking then break end
             VirtualInputManager:SendMouseButtonEvent(CenterX, CenterY, 0, true, game, 1)
             task.wait(0.02)
@@ -405,10 +424,12 @@ local function DoTPKill()
     end)
     
     task.spawn(function()
-        -- [MODIFICADO] Ahora el retorno es en 1.4s
-        while tick() - StartTime < 1.4 do
+        -- [MODIFICADO] ESPERA HASTA LOS 1.1s PARA DEVOLVER AL JUGADOR
+        while tick() - StartTime < 1.1 do
             task.wait()
         end
+        IsAttacking = false
+        if aimLockConnection then aimLockConnection:Disconnect() end
         if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
             LocalPlayer.Character.HumanoidRootPart.Velocity = Vector3.new(0, 0, 0)
             LocalPlayer.Character.HumanoidRootPart.CFrame = StartingPosition
@@ -456,21 +477,28 @@ RunService.Heartbeat:Connect(function()
     if ActiveStates.LoopTP and TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
         if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
             LocalPlayer.Character.HumanoidRootPart.Velocity = Vector3.new(0, 0, 0)
-            -- [MODIFICADO] Distancia en Loop ajustada de 4.5 a 5.5 (Un poquitín más atrás)
-            LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5.5)
+            LocalPlayer.Character.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5)
         end
     end
 end)
 
+-- [LÓGICA DE ESP INFALIBLE]
 RunService.RenderStepped:Connect(function()
     if ActiveStates.ESP and TargetPlayer and TargetPlayer.Character then
         local rootPart = TargetPlayer.Character:FindFirstChild("HumanoidRootPart")
         if rootPart then
             local RootPos, isVisible = Camera:WorldToViewportPoint(rootPart.Position)
             if isVisible then
-                ESPLines.Visible = true
-                ESPLines.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
-                ESPLines.To = Vector2.new(RootPos.X, RootPos.Y)
+                local startPoint = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y - 10)
+                local endPoint = Vector2.new(RootPos.X, RootPos.Y)
+                local distance = (startPoint - endPoint).Magnitude
+                local center = (startPoint + endPoint) / 2
+                local rotation = math.deg(math.atan2(endPoint.Y - startPoint.Y, endPoint.X - startPoint.X))
+                
+                ESPLineFrame.Size = UDim2.new(0, distance, 0, 2)
+                ESPLineFrame.Position = UDim2.new(0, center.X, 0, center.Y)
+                ESPLineFrame.Rotation = rotation
+                ESPLineFrame.Visible = true
                 
                 local head3D = rootPart.Position + Vector3.new(0, 2.5, 0)
                 local leg3D = rootPart.Position - Vector3.new(0, 3, 0)
@@ -480,21 +508,154 @@ RunService.RenderStepped:Connect(function()
                 local boxHeight = math.abs(HeadPos.Y - LegPos.Y)
                 local boxWidth = boxHeight / 1.8
                 
-                ESPBox.Visible = true
-                ESPBox.Size = Vector2.new(boxWidth, boxHeight)
-                ESPBox.Position = Vector2.new(RootPos.X - boxWidth / 2, HeadPos.Y)
+                ESPBoxFrame.Size = UDim2.new(0, boxWidth, 0, boxHeight)
+                ESPBoxFrame.Position = UDim2.new(0, RootPos.X - boxWidth / 2, 0, HeadPos.Y)
+                ESPBoxFrame.Visible = true
             else
-                ESPLines.Visible = false
-                ESPBox.Visible = false
+                ESPLineFrame.Visible = false
+                ESPBoxFrame.Visible = false
             end
         else
-            ESPLines.Visible = false
-            ESPBox.Visible = false
+            ESPLineFrame.Visible = false
+            ESPBoxFrame.Visible = false
         end
     else
-        ESPLines.Visible = false
-        ESPBox.Visible = false
+        ESPLineFrame.Visible = false
+        ESPBoxFrame.Visible = false
     end
 end)
 
--- =====================================
+-- ==============================================================================
+-- [ SISTEMA DE DRAG Y MINIMIZACIÓN ]
+-- ==============================================================================
+local function MakeDraggable(DragPoint, MainGui)
+    local Dragging, DragInput, DragStart, StartPosition
+    
+    DragPoint.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            Dragging = true
+            DragStart = input.Position
+            StartPosition = MainGui.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    Dragging = false
+                end
+            end)
+        end
+    end)
+    
+    DragPoint.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            DragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == DragInput and Dragging then
+            local delta = input.Position - DragStart
+            MainGui.Position = UDim2.new(
+                StartPosition.X.Scale, StartPosition.X.Offset + delta.X,
+                StartPosition.Y.Scale, StartPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+MakeDraggable(TopBar, MainFrame)
+
+local MinimizedBall = Instance.new("TextButton")
+MinimizedBall.Name = "JsBall"
+MinimizedBall.Parent = JsLikeGui
+MinimizedBall.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+MinimizedBall.Size = UDim2.new(0, 50, 0, 50)
+MinimizedBall.Position = UDim2.new(0.5, -25, 0.1, 0)
+MinimizedBall.Font = Enum.Font.GothamBold
+MinimizedBall.Text = "Js"
+MinimizedBall.TextColor3 = Color3.fromRGB(220, 20, 20)
+MinimizedBall.TextSize = 22
+MinimizedBall.BorderSizePixel = 0
+MinimizedBall.Visible = false
+Instance.new("UICorner", MinimizedBall).CornerRadius = UDim.new(1, 0)
+
+local BallStroke = Instance.new("UIStroke")
+BallStroke.Parent = MinimizedBall
+BallStroke.Color = Color3.fromRGB(255, 10, 10)
+BallStroke.Thickness = 2
+BallStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+MakeDraggable(MinimizedBall, MinimizedBall)
+
+MinimizeButton.MouseButton1Click:Connect(function()
+    MainFrame.Visible = false
+    MinimizedBall.Visible = true
+    UI_Visible = false
+end)
+
+MinimizedBall.MouseButton1Click:Connect(function()
+    MinimizedBall.Visible = false
+    MainFrame.Visible = true
+    UI_Visible = true
+end)
+
+-- ==============================================================================
+-- [ SISTEMA CENTRAL DE CAPTURA DE TECLAS ]
+-- ==============================================================================
+local FunctionMap = {
+    ["Spy"] = DoSpy,
+    ["Line"] = DoLineESP,
+    ["Loop TP"] = DoLoopTP,
+    ["TP"] = DoTP,
+    ["TP Kill"] = DoTPKill,
+    ["Target"] = DoTargetClosest
+}
+
+UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+    if gameProcessedEvent then return end
+    
+    if IsBinding and input.UserInputType == Enum.UserInputType.Keyboard then
+        local KeyPressed = input.KeyCode
+        if CurrentBindTarget == "ToggleUI" then
+            BindsData["ToggleUI"] = KeyPressed
+            ToggleKeybindButton.Text = "..."
+            ToggleKeybindButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        else
+            BindsData[CurrentBindTarget] = KeyPressed
+            local BtnRefs = FunctionButtons[CurrentBindTarget]
+            if BtnRefs and BtnRefs.Bind then
+                BtnRefs.Bind.Text = "..."
+                BtnRefs.Bind.BackgroundColor3 = Color3.fromRGB(150, 20, 20)
+            end
+        end
+        SaveKeybinds()
+        IsBinding = false
+        CurrentBindTarget = nil
+        return
+    end
+    
+    if input.UserInputType == Enum.UserInputType.Keyboard then
+        if input.KeyCode == BindsData["ToggleUI"] then
+            if MainFrame.Visible then
+                MainFrame.Visible = false
+                MinimizedBall.Visible = true
+                UI_Visible = false
+            else
+                MinimizedBall.Visible = false
+                MainFrame.Visible = true
+                UI_Visible = true
+            end
+        end
+        for bindName, assignedKey in pairs(BindsData) do
+            if assignedKey == input.KeyCode and FunctionMap[bindName] then
+                FunctionMap[bindName]()
+            end
+        end
+    end
+end)
+
+ToggleKeybindButton.MouseButton1Click:Connect(function()
+    IsBinding = true
+    CurrentBindTarget = "ToggleUI"
+    ToggleKeybindButton.Text = "?"
+    ToggleKeybindButton.BackgroundColor3 = Color3.fromRGB(255, 100, 100)
+end)
